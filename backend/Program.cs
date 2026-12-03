@@ -97,6 +97,11 @@ public class ClientManager {
                 if (lette != null) chats = lette;
 
                 foreach (Chat chat in chats) {
+                    // All'avvio non c'è nessun client connesso: le chat pubbliche partono vuote
+                    if (!chat.is_private) chat.members.Clear();
+                }
+
+                foreach (Chat chat in chats) {
                     if (int.TryParse(chat.chat_id, out int id) && id >= prossimoId) {
                         prossimoId = id + 1;
                     }
@@ -357,6 +362,9 @@ public class ClientManager {
             return null;
         }
 
+        // Chi è già dentro può sempre riaprire la chat (anche se è piena) e non va aggiunto due volte
+        if (chat.members.Contains(sender)) return null;
+
         if (chat.members.Count >= MaxPubblica) {
             return "Chat piena: ci sono già " + MaxPubblica + " client";
         }
@@ -420,6 +428,12 @@ public class ClientManager {
     private void Chiudi() {
         lock (lockStato) {
             clients.Remove(this);
+
+            // Nelle chat pubbliche "members" sono i client presenti: chi si disconnette libera il posto
+            foreach (Chat chat in chats.Where(c => !c.is_private)) {
+                chat.members.Remove(sender);
+            }
+
             connesso = false;
             chatAperta = null;
         }
