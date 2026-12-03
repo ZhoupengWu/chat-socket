@@ -236,6 +236,7 @@ public class ClientManager {
 
     private void Connessione(string? nome) {
         string? errore = null;
+        bool nuovo = false;
 
         lock (lockStato) {
             if (!connesso) {
@@ -248,6 +249,7 @@ public class ClientManager {
                 else {
                     sender = nome;
                     connesso = true;
+                    nuovo = true;
                     clients.Add(this);
                 }
             }
@@ -260,6 +262,11 @@ public class ClientManager {
         }
 
         Invia(new Risposta { type = "connessione", chats = ShowListChat() });
+
+        // Gli altri client vengono avvisati solo alla prima connessione, non se il messaggio viene ripetuto
+        if (nuovo) {
+            InviaATutti(new Risposta { type = "info", content_message = nome + " è entrato" }, this);
+        }
     }
 
     private void CreaChat(string? name, bool isPrivate) {
@@ -333,14 +340,17 @@ public class ClientManager {
             }
             else {
                 // Nuovo messaggio
-                chat.messaggi.Add(new MessaggioChat { sender = sender, content_message = contentMessage });
+                string ora = DateTime.Now.ToString("HH:mm:ss");
+
+                chat.messaggi.Add(new MessaggioChat { sender = sender, content_message = contentMessage, timestamp = ora });
                 SalvaChat();
 
                 risposta = new Risposta {
                     type = "messaggi",
                     name = chat.name,
                     sender = sender,
-                    content_message = contentMessage
+                    content_message = contentMessage,
+                    timestamp = ora
                 };
                 destinatari = clients.Where(c => c.chatAperta == chat).ToList();
             }
@@ -494,18 +504,20 @@ public class ClientManager {
         }
     }
 
-    private static void InviaATutti(Risposta risposta) {
+    private static void InviaATutti(Risposta risposta, ClientManager? escluso = null) {
         List<ClientManager> destinatari;
         lock (lockStato) {
-            destinatari = new List<ClientManager>(clients);
+            destinatari = clients.Where(c => c != escluso).ToList();
         }
 
         InviaA(destinatari, risposta);
     }
 
     private void Chiudi() {
+        string? nomeUscito = null;
+
         lock (lockStato) {
-            clients.Remove(this);
+            if (clients.Remove(this)) nomeUscito = sender;
 
             // Nelle chat pubbliche "members" sono i client presenti: chi si disconnette libera il posto
             foreach (Chat chat in chats.Where(c => !c.is_private)) {
@@ -524,6 +536,10 @@ public class ClientManager {
 
         clientSocket.Close();
         Console.WriteLine("Connessione chiusa");
+
+        if (nomeUscito != null) {
+            InviaATutti(new Risposta { type = "info", content_message = nomeUscito + " è uscito" });
+        }
     }
 }
 
@@ -547,6 +563,7 @@ public class Risposta {
     public List<ChatInfo>? chats { get; set; }
     public List<MessaggioChat>? messages { get; set; }
     public List<string>? users { get; set; }
+    public string? timestamp { get; set; }
 }
 
 public class ChatInfo {
@@ -569,4 +586,5 @@ public class MessaggioChat {
 
     public string sender { get; set; } = "";
     public string content_message { get; set; } = "";
+    public string? timestamp { get; set; } // null per i messaggi salvati prima di questa modifica
 }
