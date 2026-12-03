@@ -55,6 +55,9 @@ public class ClientManager {
     const string FileChat = "chats.json";
     const int MaxPrivata = 2;
     const int MaxPubblica = 5;
+    const int MaxContenuto = 500;          // caratteri massimi di un messaggio di chat
+    const int MaxMessaggioBytes = 64 * 1024; // dimensione massima di un messaggio del protocollo (JSON compreso)
+    const int TimeoutInattivita = 10 * 60 * 1000; // ms senza ricevere nulla, poi il client viene disconnesso
 
     static readonly JsonSerializerOptions jsonOptions = new JsonSerializerOptions {
         AllowTrailingCommas = true, // accetta la virgola finale nel json
@@ -85,6 +88,7 @@ public class ClientManager {
 
     public ClientManager(Socket clientSocket) {
         this.clientSocket = clientSocket;
+        this.clientSocket.ReceiveTimeout = TimeoutInattivita; // Receive lancia SocketException (TimedOut) allo scadere
     }
 
     public static void CaricaChat() {
@@ -178,6 +182,13 @@ public class ClientManager {
 
             int numChars = decoder.GetChars(bytes, 0, bytesRec, chars, 0);
             data += new string(chars, 0, numChars);
+
+            // Un client che non manda mai il terminatore farebbe crescere "data" all'infinito
+            if (data.Length > MaxMessaggioBytes && data.IndexOf(Terminatore) < 0) {
+                InviaErrore("Messaggio troppo lungo");
+
+                return null; // DoClient esce dal ciclo e chiude la connessione
+            }
         }
 
         string testo = data[..indice];
@@ -312,6 +323,12 @@ public class ClientManager {
             return;
         }
 
+        if (contentMessage != null && contentMessage.Length > MaxContenuto) {
+            InviaErrore("Messaggio troppo lungo: massimo " + MaxContenuto + " caratteri");
+
+            return;
+        }
+
         string? errore = null;
         Risposta? risposta = null;
         List<ClientManager>? destinatari = null;
@@ -382,6 +399,12 @@ public class ClientManager {
     private void Privato(string? dest, string? contentMessage) {
         if (string.IsNullOrWhiteSpace(dest) || string.IsNullOrEmpty(contentMessage)) {
             InviaErrore("Campi dest e content_message obbligatori");
+
+            return;
+        }
+
+        if (contentMessage.Length > MaxContenuto) {
+            InviaErrore("Messaggio troppo lungo: massimo " + MaxContenuto + " caratteri");
 
             return;
         }
