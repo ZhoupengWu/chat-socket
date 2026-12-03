@@ -211,6 +211,18 @@ public class ClientManager {
                 Messaggi(messaggio.name, messaggio.content_message);
 
                 return true;
+            case "utenti":
+                Utenti();
+
+                return true;
+            case "privato":
+                Privato(messaggio.dest, messaggio.content_message);
+
+                return true;
+            case "esci":
+                EsciDallaChat();
+
+                return true;
             case "chiusura":
                 Invia(new Risposta { type = "chiusura" });
 
@@ -345,6 +357,72 @@ public class ClientManager {
         }
     }
 
+    // type "utenti": elenco dei nomi dei client connessi
+    private void Utenti() {
+        List<string> nomi;
+
+        lock (lockStato) {
+            nomi = clients.Select(c => c.sender).ToList();
+        }
+
+        Invia(new Risposta { type = "utenti", users = nomi });
+    }
+
+    // type "privato": messaggio diretto a un solo client (campo dest), fuori da ogni chat
+    private void Privato(string? dest, string? contentMessage) {
+        if (string.IsNullOrWhiteSpace(dest) || string.IsNullOrEmpty(contentMessage)) {
+            InviaErrore("Campi dest e content_message obbligatori");
+
+            return;
+        }
+
+        ClientManager? destinatario;
+
+        lock (lockStato) {
+            destinatario = clients.FirstOrDefault(c => c.sender == dest);
+        }
+
+        if (destinatario == null) {
+            InviaErrore("Utente non connesso: " + dest);
+
+            return;
+        }
+
+        if (destinatario == this) {
+            InviaErrore("Non puoi scrivere a te stesso");
+
+            return;
+        }
+
+        // Il destinatario vede chi scrive, il mittente riceve la conferma con il nome del destinatario
+        InviaA(new List<ClientManager> { destinatario },
+            new Risposta { type = "privato", sender = sender, content_message = contentMessage });
+        Invia(new Risposta { type = "privato", sender = sender, name = dest, content_message = contentMessage });
+    }
+
+    // type "esci": il client lascia la chat aperta (nelle pubbliche libera anche il posto)
+    private void EsciDallaChat() {
+        string? nomeChat = null;
+
+        lock (lockStato) {
+            if (chatAperta != null) {
+                nomeChat = chatAperta.name;
+
+                if (!chatAperta.is_private) chatAperta.members.Remove(sender);
+
+                chatAperta = null;
+            }
+        }
+
+        if (nomeChat == null) {
+            InviaErrore("Non hai nessuna chat aperta");
+
+            return;
+        }
+
+        Invia(new Risposta { type = "esci", name = nomeChat });
+    }
+
     // Controlla se questo client può aprire la chat. Ritorna l'errore, oppure null se può.
     // Va chiamato dentro lock (lockStato).
     private string? ControllaAccesso(Chat chat) {
@@ -456,6 +534,7 @@ public class Messaggio {
     public string? content_message { get; set; }
     public string? sender { get; set; }
     public bool? is_private { get; set; }
+    public string? dest { get; set; }
 }
 
 // Messaggio che il server manda al client (i campi null non vengono scritti)
@@ -467,6 +546,7 @@ public class Risposta {
     public string? content_message { get; set; }
     public List<ChatInfo>? chats { get; set; }
     public List<MessaggioChat>? messages { get; set; }
+    public List<string>? users { get; set; }
 }
 
 public class ChatInfo {
