@@ -49,15 +49,12 @@ public class SynchronousSocketListener {
     }
 }
 
-public class ClientManager {
+public partial class ClientManager {
 
     const string Terminatore = "\n\n\n";
     const string FileChat = "chats.json";
     const int MaxPrivata = 2;
     const int MaxPubblica = 5;
-    const int MaxContenuto = 500;          // caratteri massimi di un messaggio di chat
-    const int MaxMessaggioBytes = 64 * 1024; // dimensione massima di un messaggio del protocollo (JSON compreso)
-    const int TimeoutInattivita = 10 * 60 * 1000; // ms senza ricevere nulla, poi il client viene disconnesso
 
     static readonly JsonSerializerOptions jsonOptions = new JsonSerializerOptions {
         AllowTrailingCommas = true, // accetta la virgola finale nel json
@@ -88,7 +85,7 @@ public class ClientManager {
 
     public ClientManager(Socket clientSocket) {
         this.clientSocket = clientSocket;
-        this.clientSocket.ReceiveTimeout = TimeoutInattivita; // Receive lancia SocketException (TimedOut) allo scadere
+        ImpostaTimeout(); // modifica: vedi Comandi.cs
     }
 
     public static void CaricaChat() {
@@ -183,12 +180,7 @@ public class ClientManager {
             int numChars = decoder.GetChars(bytes, 0, bytesRec, chars, 0);
             data += new string(chars, 0, numChars);
 
-            // Un client che non manda mai il terminatore farebbe crescere "data" all'infinito
-            if (data.Length > MaxMessaggioBytes && data.IndexOf(Terminatore) < 0) {
-                InviaErrore("Messaggio troppo lungo");
-
-                return null; // DoClient esce dal ciclo e chiude la connessione
-            }
+            if (BufferTroppoGrande()) return null; // modifica: vedi Comandi.cs
         }
 
         string testo = data[..indice];
@@ -275,9 +267,7 @@ public class ClientManager {
         Invia(new Risposta { type = "connessione", chats = ShowListChat() });
 
         // Gli altri client vengono avvisati solo alla prima connessione, non se il messaggio viene ripetuto
-        if (nuovo) {
-            InviaATutti(new Risposta { type = "info", content_message = nome + " è entrato" }, this);
-        }
+        if (nuovo) AvvisaIngresso(sender); // modifica: vedi Comandi.cs
     }
 
     private void CreaChat(string? name, bool isPrivate) {
@@ -323,11 +313,7 @@ public class ClientManager {
             return;
         }
 
-        if (contentMessage != null && contentMessage.Length > MaxContenuto) {
-            InviaErrore("Messaggio troppo lungo: massimo " + MaxContenuto + " caratteri");
-
-            return;
-        }
+        if (MessaggioTroppoLungo(contentMessage)) return; // modifica: vedi Comandi.cs
 
         string? errore = null;
         Risposta? risposta = null;
@@ -357,7 +343,7 @@ public class ClientManager {
             }
             else {
                 // Nuovo messaggio
-                string ora = DateTime.Now.ToString("HH:mm:ss");
+                string ora = OraCorrente(); // modifica: vedi Comandi.cs
 
                 chat.messaggi.Add(new MessaggioChat { sender = sender, content_message = contentMessage, timestamp = ora });
                 SalvaChat();
@@ -382,78 +368,6 @@ public class ClientManager {
         else {
             Invia(risposta!);
         }
-    }
-
-    // type "utenti": elenco dei nomi dei client connessi
-    private void Utenti() {
-        List<string> nomi;
-
-        lock (lockStato) {
-            nomi = clients.Select(c => c.sender).ToList();
-        }
-
-        Invia(new Risposta { type = "utenti", users = nomi });
-    }
-
-    // type "privato": messaggio diretto a un solo client (campo dest), fuori da ogni chat
-    private void Privato(string? dest, string? contentMessage) {
-        if (string.IsNullOrWhiteSpace(dest) || string.IsNullOrEmpty(contentMessage)) {
-            InviaErrore("Campi dest e content_message obbligatori");
-
-            return;
-        }
-
-        if (contentMessage.Length > MaxContenuto) {
-            InviaErrore("Messaggio troppo lungo: massimo " + MaxContenuto + " caratteri");
-
-            return;
-        }
-
-        ClientManager? destinatario;
-
-        lock (lockStato) {
-            destinatario = clients.FirstOrDefault(c => c.sender == dest);
-        }
-
-        if (destinatario == null) {
-            InviaErrore("Utente non connesso: " + dest);
-
-            return;
-        }
-
-        if (destinatario == this) {
-            InviaErrore("Non puoi scrivere a te stesso");
-
-            return;
-        }
-
-        // Il destinatario vede chi scrive, il mittente riceve la conferma con il nome del destinatario
-        InviaA(new List<ClientManager> { destinatario },
-            new Risposta { type = "privato", sender = sender, content_message = contentMessage });
-        Invia(new Risposta { type = "privato", sender = sender, name = dest, content_message = contentMessage });
-    }
-
-    // type "esci": il client lascia la chat aperta (nelle pubbliche libera anche il posto)
-    private void EsciDallaChat() {
-        string? nomeChat = null;
-
-        lock (lockStato) {
-            if (chatAperta != null) {
-                nomeChat = chatAperta.name;
-
-                if (!chatAperta.is_private) chatAperta.members.Remove(sender);
-
-                chatAperta = null;
-            }
-        }
-
-        if (nomeChat == null) {
-            InviaErrore("Non hai nessuna chat aperta");
-
-            return;
-        }
-
-        Invia(new Risposta { type = "esci", name = nomeChat });
     }
 
     // Controlla se questo client può aprire la chat. Ritorna l'errore, oppure null se può.
@@ -527,10 +441,10 @@ public class ClientManager {
         }
     }
 
-    private static void InviaATutti(Risposta risposta, ClientManager? escluso = null) {
+    private static void InviaATutti(Risposta risposta) {
         List<ClientManager> destinatari;
         lock (lockStato) {
-            destinatari = clients.Where(c => c != escluso).ToList();
+            destinatari = new List<ClientManager>(clients);
         }
 
         InviaA(destinatari, risposta);
@@ -561,23 +475,22 @@ public class ClientManager {
         Console.WriteLine("Connessione chiusa");
 
         if (nomeUscito != null) {
-            InviaATutti(new Risposta { type = "info", content_message = nomeUscito + " è uscito" });
+            AvvisaUscita(nomeUscito); // modifica: vedi Comandi.cs
         }
     }
 }
 
-public class Messaggio {
+public partial class Messaggio {
 
     public string? type { get; set; }
     public string? name { get; set; }
     public string? content_message { get; set; }
     public string? sender { get; set; }
     public bool? is_private { get; set; }
-    public string? dest { get; set; }
 }
 
 // Messaggio che il server manda al client (i campi null non vengono scritti)
-public class Risposta {
+public partial class Risposta {
 
     public string? type { get; set; }
     public string? name { get; set; }
@@ -585,8 +498,6 @@ public class Risposta {
     public string? content_message { get; set; }
     public List<ChatInfo>? chats { get; set; }
     public List<MessaggioChat>? messages { get; set; }
-    public List<string>? users { get; set; }
-    public string? timestamp { get; set; }
 }
 
 public class ChatInfo {
@@ -605,9 +516,8 @@ public class Chat {
     public List<MessaggioChat> messaggi { get; set; } = new List<MessaggioChat>();
 }
 
-public class MessaggioChat {
+public partial class MessaggioChat {
 
     public string sender { get; set; } = "";
     public string content_message { get; set; } = "";
-    public string? timestamp { get; set; } // null per i messaggi salvati prima di questa modifica
 }

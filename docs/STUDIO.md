@@ -2,6 +2,8 @@
 
 Materiale per prepararsi all'interrogazione. Si legge in quest'ordine:
 
+> Spiegazione riga per riga del codice: [`CSHARP.md`](CSHARP.md) (server) e [`PYTHON.md`](PYTHON.md) (client).
+
 1. [Mappa del progetto](#1-mappa-del-progetto): chi fa cosa e come viaggia un messaggio
 2. [Il protocollo](#2-il-protocollo): tutti i `type`, i campi, le risposte
 3. [Cosa è stato modificato](#3-cosa-è-stato-modificato-commit-per-commit): ogni modifica, con il perché
@@ -25,6 +27,7 @@ Materiale per prepararsi all'interrogazione. Si legge in quest'ordine:
 | Parte | File | Cosa fa |
 |---|---|---|
 | Server | `backend/Program.cs` | `Accept` in ciclo, un **thread per client** (`ClientManager.DoClient`). Stato condiviso (`chats`, `clients`) protetto da `lockStato`. Salva le chat in `chats.json`. |
+| Modifiche al server | `backend/Comandi.cs` | `partial class` con i comandi nuovi, i limiti, gli avvisi e i campi nuovi. In `Program.cs` restano solo le righe che li richiamano (commento `// modifica: vedi Comandi.cs`). |
 | Client "ponte" | `client/main.py` | Flask. Apre **una** socket TCP verso il server (`SocketCommunication`) e un thread che legge dalla socket e mette i messaggi in una `Queue`. |
 | Interfaccia | `client/static/index.js`, `templates/index.html` | Manda i comandi con `fetch` POST, riceve le risposte dal server con `EventSource` (SSE). |
 | Client da terminale | `client/console_client.py` | Solo `socket` + `threading`, senza Flask. Utile per capire il protocollo. |
@@ -81,7 +84,7 @@ Regole: prima di tutto serve `connessione` (altrimenti errore). Chat pubblica: m
 
 ## 3. Cosa è stato modificato (commit per commit)
 
-Branch `ccr-ce9b1619-fdzpw5`. **Il codice C# non è stato compilato né provato dall'assistente** (nell'ambiente di lavoro non c'era `dotnet`): prima di studiarlo, compila e lancia `python tests/test_server.py` (vedi [sezione 8](#8-come-provare)).
+Branch `ccr-ce9b1619-fdzpw5`. Le funzioni nuove stanno in **`backend/Comandi.cs`** (una `partial class`, il compilatore la unisce a `Program.cs`); in `Program.cs` ci sono solo piccole righe di aggancio, segnate con `// modifica: vedi Comandi.cs`, e le correzioni del bug. Per vedere cosa è cambiato nel file originale: `git diff a5f7222 -- backend/Program.cs`. **Il codice C# non è stato compilato né provato dall'assistente** (nell'ambiente di lavoro non c'era `dotnet`): prima di studiarlo, compila e lancia `python tests/test_server.py` (vedi [sezione 8](#8-come-provare)).
 
 ### Commit 1: bug nelle chat pubbliche
 
@@ -102,7 +105,7 @@ In `Chiudi()` il client viene tolto da `members` di tutte le chat pubbliche; in 
 
 ### Commit 2: comandi `utenti`, `privato`, `esci`
 
-Tutti seguono la stessa ricetta: `case` in `Gestisci` → metodo → risposta (vedi [4.1](#41-aggiungere-un-nuovo-comando-in-3-punti)).
+Metodi in `Comandi.cs`, `case` nello `switch` di `Gestisci` in `Program.cs`. Tutti seguono la stessa ricetta: `case` in `Gestisci` → metodo → risposta (vedi [4.1](#41-aggiungere-un-nuovo-comando-in-3-punti)).
 
 - `Utenti()`: copia i nomi di `clients` **dentro il lock**, poi invia fuori dal lock.
 - `Privato()`: cerca il destinatario in `clients` dentro il lock, invia **fuori** dal lock. Errori: campi mancanti, utente non connesso, messaggio a se stessi. Il mittente riceve la conferma (`name` = destinatario).
@@ -111,12 +114,14 @@ Tutti seguono la stessa ricetta: `case` in `Gestisci` → metodo → risposta (v
 
 ### Commit 3: avvisi di ingresso/uscita e timestamp
 
-- `type: "info"` a **tutti gli altri** quando qualcuno entra (`InviaATutti(risposta, escluso: this)`) e a tutti quando esce (in `Chiudi`, dopo aver tolto il client da `clients`, e solo se era davvero connesso).
+- `AvvisaIngresso` / `AvvisaUscita` (in `Comandi.cs`): `type: "info"` a **tutti gli altri** quando qualcuno entra (`InviaAgliAltri(risposta, escluso)`, che salta il client appena entrato) e a tutti quando esce (in `Chiudi`, dopo aver tolto il client da `clients`, e solo se era davvero connesso).
 - Ingresso annunciato solo la **prima volta** (`bool nuovo`): se un client rimanda `connessione` non deve riannunciarsi.
 - Timestamp `HH:mm:ss` salvato con il messaggio. Il campo è `string?` così i messaggi vecchi di `chats.json` (senza timestamp) continuano a caricarsi.
 - La Flask non cambia: inoltra il testo così com'è.
 
 ### Commit 4: limiti e timeout
+
+Le costanti stanno in `Comandi.cs`.
 
 | Costante | Valore | A cosa serve |
 |---|---|---|
@@ -130,6 +135,7 @@ Tutti seguono la stessa ricetta: `case` in `Gestisci` → metodo → risposta (v
 
 - `client/console_client.py`: client da terminale (socket + thread). I comandi sono nell'intestazione del file.
 - `tests/test_server.py`: 10 prove contro un server acceso (framing TCP, chat piena, bug corretti, limiti).
+- `docs/CSHARP.md` e `docs/PYTHON.md`: spiegazione dettagliata del server e del client, riga per riga.
 - `.gitignore`: aggiunto `__pycache__/`.
 
 **Non modificati:** `main.py`, `index.js`. L'interfaccia web ignora i nuovi `type` (finiscono nel `default` con `console.warn`) e non ha route per `utenti`/`privato`/`esci`; per aggiungerle vedi [4.1](#41-aggiungere-un-nuovo-comando-in-3-punti).
@@ -142,7 +148,7 @@ Tutti seguono la stessa ricetta: `case` in `Gestisci` → metodo → risposta (v
 
 Esempio: `utenti`.
 
-**C# (`Program.cs`)**: in `Gestisci` un `case`, poi il metodo:
+**C# (`Program.cs`)**: in `Gestisci` un `case`, poi il metodo (nel progetto i metodi nuovi stanno in `Comandi.cs`; all'interrogazione puoi scriverlo direttamente in `Program.cs`):
 ```csharp
 case "utenti":
     Utenti();
