@@ -52,7 +52,7 @@ class SocketCommunication:
                 if testo:
                     self.queue.put(testo)
 
-        # La socket e' chiusa: None avvisa lo stream, che manda l'evento "chiuso" al browser
+        # La socket è chiusa: None avvisa lo stream, che manda l'evento "chiuso" al browser
         self.active = False
         self.queue.put(None)
 
@@ -138,7 +138,7 @@ def stream():
 
                 yield f"data: {msg}\n\n"
         finally:
-            # Il browser ha chiuso lo stream oppure la socket e' caduta
+            # Il browser ha chiuso lo stream oppure la socket è caduta
             c.close()
 
     return Response(
