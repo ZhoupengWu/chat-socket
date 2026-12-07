@@ -11,6 +11,9 @@
 
   <section id="vista-login">
     <form id="form-connessione">
+      <div class="logo" aria-hidden="true">💬</div>
+      <h1>Benvenuto</h1>
+      <p class="sottotitolo">Scegli un nome per entrare in chat</p>
       <input id="input-sender" type="text" placeholder="Il tuo nome" maxlength="30" required autofocus>
       <button id="btn-continua" type="submit">Continua</button>
     </form>
@@ -18,12 +21,12 @@
 
   <section id="vista-chat" hidden>
     <aside>
-      <h2>Chat</h2>
+      <h2>Le tue chat</h2>
       <ul id="lista-chat"></ul>
 
       <form id="form-crea">
         <input id="input-nome-chat" type="text" placeholder="Nuova chat" maxlength="30" required>
-        <label><input id="check-privata" type="checkbox"> Privata</label>
+        <label class="switch"><input id="check-privata" type="checkbox"><span>Privata</span></label>
         <button type="submit">Crea</button>
       </form>
 
