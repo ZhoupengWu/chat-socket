@@ -1,23 +1,23 @@
 /* ---------- Tema ---------- */
 
 :root {
-  --bg: #f4f5fb;
-  --bg-glow-1: #dfe3ff;
-  --bg-glow-2: #f3dcff;
+  --bg: #f2f8f6;
+  --bg-glow-1: #d3f3e6;
+  --bg-glow-2: #d6ecfa;
   --surface: #ffffff;
-  --surface-2: #f3f4f9;
-  --border: #e3e5ef;
-  --text: #1c1e2e;
-  --text-soft: #6b6f85;
-  --accent: #5b5bf0;
-  --accent-hover: #4747d6;
-  --accent-soft: #ececff;
+  --surface-2: #f1f6f4;
+  --border: #e0ebe7;
+  --text: #14231f;
+  --text-soft: #62786f;
+  --accent: #0f9d75;
+  --accent-hover: #0b8562;
+  --accent-soft: #dcf5ec;
   --on-accent: #ffffff;
-  --bubble-other: #eef0f7;
-  --bubble-mine: linear-gradient(135deg, #6a6af4, #4f46e5);
+  --bubble-other: #eaf2ef;
+  --bubble-mine: linear-gradient(135deg, #14b88a, #0b8a73);
   --danger: #c2332b;
   --danger-bg: #fdeceb;
-  --shadow: 0 1px 2px rgba(28, 30, 46, 0.05), 0 12px 32px rgba(52, 56, 120, 0.12);
+  --shadow: 0 1px 2px rgba(20, 35, 31, 0.05), 0 12px 32px rgba(20, 90, 70, 0.12);
   --radius: 16px;
   --radius-sm: 10px;
   --ease: 0.18s ease;
@@ -25,20 +25,20 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1020;
-    --bg-glow-1: #20225a;
-    --bg-glow-2: #3a1c58;
-    --surface: #181a2e;
-    --surface-2: #20233b;
-    --border: #2b2f4d;
-    --text: #eceefb;
-    --text-soft: #9a9fc0;
-    --accent: #7c7cff;
-    --accent-hover: #9696ff;
-    --accent-soft: #272a54;
-    --on-accent: #0f1020;
-    --bubble-other: #23263f;
-    --bubble-mine: linear-gradient(135deg, #7474ff, #5a52f0);
+    --bg: #0b1512;
+    --bg-glow-1: #0f3a2c;
+    --bg-glow-2: #0f2f48;
+    --surface: #121f1b;
+    --surface-2: #192a25;
+    --border: #25382f;
+    --text: #e8f4ef;
+    --text-soft: #8fb0a3;
+    --accent: #34d3a0;
+    --accent-hover: #5ee3b6;
+    --accent-soft: #163a2f;
+    --on-accent: #06140f;
+    --bubble-other: #1b2d27;
+    --bubble-mine: linear-gradient(135deg, #1fb88a, #0d8f78);
     --danger: #ff8a82;
     --danger-bg: #3a1d22;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.4);
