@@ -49,7 +49,7 @@ public class SynchronousSocketListener {
     }
 }
 
-public class ClientManager {
+public partial class ClientManager {
 
     const string Terminatore = "\n\n\n";
     const string FileChat = "chats.json";
@@ -85,6 +85,7 @@ public class ClientManager {
 
     public ClientManager(Socket clientSocket) {
         this.clientSocket = clientSocket;
+        ImpostaTimeout(); // modifica: vedi Comandi.cs
     }
 
     public static void CaricaChat() {
@@ -95,6 +96,11 @@ public class ClientManager {
                 List<Chat>? lette = JsonSerializer.Deserialize<List<Chat>>(File.ReadAllText(FileChat));
 
                 if (lette != null) chats = lette;
+
+                foreach (Chat chat in chats) {
+                    // All'avvio non c'è nessun client connesso: le chat pubbliche partono vuote
+                    if (!chat.is_private) chat.members.Clear();
+                }
 
                 foreach (Chat chat in chats) {
                     if (int.TryParse(chat.chat_id, out int id) && id >= prossimoId) {
@@ -173,6 +179,8 @@ public class ClientManager {
 
             int numChars = decoder.GetChars(bytes, 0, bytesRec, chars, 0);
             data += new string(chars, 0, numChars);
+
+            if (BufferTroppoGrande()) return null; // modifica: vedi Comandi.cs
         }
 
         string testo = data[..indice];
@@ -206,6 +214,18 @@ public class ClientManager {
                 Messaggi(messaggio.name, messaggio.content_message);
 
                 return true;
+            case "utenti":
+                Utenti();
+
+                return true;
+            case "privato":
+                Privato(messaggio.dest, messaggio.content_message);
+
+                return true;
+            case "esci":
+                EsciDallaChat();
+
+                return true;
             case "chiusura":
                 Invia(new Risposta { type = "chiusura" });
 
@@ -219,6 +239,7 @@ public class ClientManager {
 
     private void Connessione(string? nome) {
         string? errore = null;
+        bool nuovo = false;
 
         lock (lockStato) {
             if (!connesso) {
@@ -231,6 +252,7 @@ public class ClientManager {
                 else {
                     sender = nome;
                     connesso = true;
+                    nuovo = true;
                     clients.Add(this);
                 }
             }
@@ -243,6 +265,9 @@ public class ClientManager {
         }
 
         Invia(new Risposta { type = "connessione", chats = ShowListChat() });
+
+        // Gli altri client vengono avvisati solo alla prima connessione, non se il messaggio viene ripetuto
+        if (nuovo) AvvisaIngresso(sender); // modifica: vedi Comandi.cs
     }
 
     private void CreaChat(string? name, bool isPrivate) {
@@ -288,6 +313,8 @@ public class ClientManager {
             return;
         }
 
+        if (MessaggioTroppoLungo(contentMessage)) return; // modifica: vedi Comandi.cs
+
         string? errore = null;
         Risposta? risposta = null;
         List<ClientManager>? destinatari = null;
@@ -316,14 +343,17 @@ public class ClientManager {
             }
             else {
                 // Nuovo messaggio
-                chat.messaggi.Add(new MessaggioChat { sender = sender, content_message = contentMessage });
+                string ora = OraCorrente(); // modifica: vedi Comandi.cs
+
+                chat.messaggi.Add(new MessaggioChat { sender = sender, content_message = contentMessage, timestamp = ora });
                 SalvaChat();
 
                 risposta = new Risposta {
                     type = "messaggi",
                     name = chat.name,
                     sender = sender,
-                    content_message = contentMessage
+                    content_message = contentMessage,
+                    timestamp = ora
                 };
                 destinatari = clients.Where(c => c.chatAperta == chat).ToList();
             }
@@ -356,6 +386,9 @@ public class ClientManager {
 
             return null;
         }
+
+        // Chi è già dentro può sempre riaprire la chat (anche se è piena) e non va aggiunto due volte
+        if (chat.members.Contains(sender)) return null;
 
         if (chat.members.Count >= MaxPubblica) {
             return "Chat piena: ci sono già " + MaxPubblica + " client";
@@ -418,8 +451,16 @@ public class ClientManager {
     }
 
     private void Chiudi() {
+        string? nomeUscito = null;
+
         lock (lockStato) {
-            clients.Remove(this);
+            if (clients.Remove(this)) nomeUscito = sender;
+
+            // Nelle chat pubbliche "members" sono i client presenti: chi si disconnette libera il posto
+            foreach (Chat chat in chats.Where(c => !c.is_private)) {
+                chat.members.Remove(sender);
+            }
+
             connesso = false;
             chatAperta = null;
         }
@@ -432,10 +473,14 @@ public class ClientManager {
 
         clientSocket.Close();
         Console.WriteLine("Connessione chiusa");
+
+        if (nomeUscito != null) {
+            AvvisaUscita(nomeUscito); // modifica: vedi Comandi.cs
+        }
     }
 }
 
-public class Messaggio {
+public partial class Messaggio {
 
     public string? type { get; set; }
     public string? name { get; set; }
@@ -445,7 +490,7 @@ public class Messaggio {
 }
 
 // Messaggio che il server manda al client (i campi null non vengono scritti)
-public class Risposta {
+public partial class Risposta {
 
     public string? type { get; set; }
     public string? name { get; set; }
@@ -471,7 +516,7 @@ public class Chat {
     public List<MessaggioChat> messaggi { get; set; } = new List<MessaggioChat>();
 }
 
-public class MessaggioChat {
+public partial class MessaggioChat {
 
     public string sender { get; set; } = "";
     public string content_message { get; set; } = "";
